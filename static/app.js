@@ -528,12 +528,12 @@ This combination of natural Indian-accented English narration and instant line-b
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Could not explain line");
 
-      if (!question) {
+      if (!question && !data.fallback) {
         state.explainCache.set(index, data.explanation);
       }
       aiBody.innerHTML = `<div class="ai-content">${formatAiText(data.explanation)}</div>`;
     } catch (err) {
-      aiBody.innerHTML = `<div class="ai-content"><p><strong>Notice:</strong> ${escapeHtml(err.message)}</p></div>`;
+      aiBody.innerHTML = `<div class="ai-content"><p><strong>Note:</strong> ${escapeHtml(err.message)} Playback continues normally.</p></div>`;
     }
   }
 

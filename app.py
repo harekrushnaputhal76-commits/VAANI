@@ -394,6 +394,19 @@ async def synthesize_tts(req: TTSRequest):
     return Response(content=audio_bytes, media_type="audio/mpeg")
 
 
+def _local_fallback_explanation(line: str, warning: str) -> dict:
+    """Provide a graceful non-blocking fallback when the OpenRouter API key is missing or fails."""
+    words = re.findall(r"[A-Za-z0-9'-]+", line)
+    long_words = sorted({w.strip(".,!?;:\"'()") for w in words if len(w) >= 8}, key=len, reverse=True)[:5]
+    terms_text = ", ".join(long_words) if long_words else "None"
+    explanation = (
+        f"**Paused Line**: {line}\n\n"
+        f"**Word Count**: {len(words)} words · **Notable Terms**: {terms_text}\n\n"
+        f"**Note**: {warning} Playback and speed controls continue normally."
+    )
+    return {"explanation": explanation, "line": line, "fallback": True}
+
+
 @app.post("/api/ai/explain")
 async def explain_line(req: ExplainRequest):
     line = (req.line or "").strip()
@@ -402,9 +415,9 @@ async def explain_line(req: ExplainRequest):
 
     api_key = (req.api_key or os.getenv("OPENROUTER_API_KEY", "")).strip()
     if not api_key:
-        raise HTTPException(
-            status_code=401,
-            detail="OpenRouter API key is missing. Click 'OpenRouter API Key' in the top bar to add your key.",
+        return _local_fallback_explanation(
+            line,
+            "No OpenRouter API key is configured. Add one in 'OpenRouter API Key' for full AI explanations.",
         )
 
     context_parts = []
@@ -445,25 +458,28 @@ async def explain_line(req: ExplainRequest):
         "max_tokens": 450,
     }
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.post(OPENROUTER_URL, headers=headers, json=payload)
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(OPENROUTER_URL, headers=headers, json=payload)
+    except Exception as exc:
+        return _local_fallback_explanation(line, f"Could not reach OpenRouter ({exc}).")
 
     if resp.status_code != 200:
-        err_msg = resp.text[:300]
+        err_msg = resp.text[:200]
         try:
             err_json = resp.json()
             err_msg = err_json.get("error", {}).get("message", err_msg)
         except Exception:
             pass
-        raise HTTPException(status_code=resp.status_code, detail=f"OpenRouter API error: {err_msg}")
+        return _local_fallback_explanation(line, f"OpenRouter API key/request issue ({resp.status_code}: {err_msg}).")
 
     data = resp.json()
     try:
         explanation = data["choices"][0]["message"]["content"].strip()
     except (KeyError, IndexError, TypeError):
-        raise HTTPException(status_code=502, detail="Unexpected response format from OpenRouter API.")
+        return _local_fallback_explanation(line, "Unexpected response from OpenRouter API.")
 
-    return {"explanation": explanation, "line": line}
+    return {"explanation": explanation, "line": line, "fallback": False}
 
 
 # Serve frontend static files at root (works identically for web and Capacitor webDir="static")
