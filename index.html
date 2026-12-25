@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f6f7f3">
+    <title>VAANI — Your study space</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #17211d;
+        background: #f6f7f3;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        --green: #176b4a;
+        --green-dark: #0e5036;
+        --muted: #64716b;
+        --line: #e2e8e2;
+      }
+
+      * { box-sizing: border-box; }
+      body { margin: 0; min-width: 320px; }
+      button, input, textarea { font: inherit; }
+      button { cursor: pointer; }
+      .shell { max-width: 1120px; margin: 0 auto; padding: 28px 24px 56px; }
+      .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 52px; }
+      .brand { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 750; letter-spacing: -.04em; }
+      .brand-mark { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 11px; color: white; background: var(--green); }
+      .free-pill { padding: 8px 12px; border: 1px solid #d5e5d9; border-radius: 999px; color: var(--green-dark); background: #edf5ee; font-size: 12px; font-weight: 650; }
+      .intro { max-width: 720px; margin: 0 auto 30px; text-align: center; }
+      .eyebrow { margin: 0 0 12px; color: var(--green); font-size: 12px; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
+      h1 { margin: 0; font-size: clamp(32px, 5vw, 52px); letter-spacing: -.055em; line-height: 1.08; }
+      .intro p:last-child { margin: 14px 0 0; color: var(--muted); font-size: 16px; line-height: 1.6; }
+      .workspace { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(290px, .75fr); gap: 18px; align-items: start; }
+      .card { overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: white; box-shadow: 0 8px 30px #15251a08; }
+      .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 22px; border-bottom: 1px solid var(--line); }
+      .card-head h2 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
+      .card-body { padding: 20px 22px 22px; }
+      .upload { display: flex; align-items: center; gap: 14px; padding: 17px; border: 1.5px dashed #cbd9ce; border-radius: 13px; background: #fbfcfa; }
+      .upload-icon { display: grid; flex: 0 0 42px; height: 42px; place-items: center; border-radius: 12px; color: var(--green); background: #eaf4ed; font-size: 19px; }
+      .upload-copy { flex: 1; min-width: 0; }
+      .upload-copy strong { display: block; font-size: 13px; }
+      .upload-copy span { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+      .button { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; gap: 7px; padding: 0 14px; border: 0; border-radius: 10px; color: white; background: var(--green); font-size: 12px; font-weight: 700; transition: background .15s, transform .15s; }
+      .button:hover { background: var(--green-dark); }
+      .button:active { transform: translateY(1px); }
+      .button:disabled { cursor: wait; opacity: .6; }
+      .button.secondary { border: 1px solid var(--line); color: #34443b; background: white; }
+      .button.secondary:hover { background: #f7f9f6; }
+      .status { min-height: 20px; margin: 12px 0 14px; color: var(--muted); font-size: 12px; }
+      .status.error { color: #a43535; }
+      .text-label { display: flex; justify-content: space-between; margin-bottom: 8px; color: #46564c; font-size: 12px; font-weight: 700; }
+      textarea { width: 100%; min-height: 315px; resize: vertical; padding: 15px; border: 1px solid var(--line); border-radius: 12px; color: #27372e; background: #fdfefd; font-size: 14px; line-height: 1.75; }
+      textarea:focus, input:focus { outline: 3px solid #176b4a25; border-color: #73a887; }
+      .select-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+      .hint { margin: 0; color: var(--muted); font-size: 11px; }
+      .right-column { display: grid; gap: 18px; }
+      .question-label { display: block; margin-bottom: 9px; color: #46564c; font-size: 12px; font-weight: 700; }
+      .question-row { display: flex; gap: 8px; }
+      .question-row input { min-width: 0; flex: 1; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 12px; }
+      .answer { min-height: 110px; margin-top: 15px; padding: 14px; border-radius: 11px; color: #34443b; background: #f5f8f4; font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .answer.empty { color: #7a867f; }
+      .note { margin: 13px 0 0; color: var(--muted); font-size: 11px; line-height: 1.55; }
+      .photo-preview { display: none; max-width: 100%; max-height: 260px; margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; object-fit: contain; }
+      .footer { margin-top: 24px; color: #77827c; font-size: 11px; text-align: center; }
+      @media (max-width: 760px) {
+        .shell { padding: 20px 16px 36px; }
+        .topbar { margin-bottom: 38px; }
+        .workspace { grid-template-columns: 1fr; }
+      }
+      @media (max-width: 480px) {
+        .upload { flex-wrap: wrap; }
+        .upload-copy { flex-basis: calc(100% - 60px); }
+        .upload .button { width: 100%; }
+        .card-head, .card-body { padding-left: 16px; padding-right: 16px; }
+        .select-row { align-items: flex-start; flex-direction: column; }
+      }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
+    <script defer>
+      window.addEventListener("DOMContentLoaded", () => {
+        const fileInput = document.querySelector("#file-input");
+        const notes = document.querySelector("#notes");
+        const status = document.querySelector("#upload-status");
+        const question = document.querySelector("#question");
+        const answer = document.querySelector("#answer");
+        const selectedButton = document.querySelector("#explain-selection");
+        const askButton = document.querySelector("#ask-question");
+        const photo = document.querySelector("#photo-preview");
+        let currentImageUrl;
+
+        function setStatus(message, isError = false) {
+          status.textContent = message;
+          status.classList.toggle("error", isError);
+        }
+
+        fileInput.addEventListener("change", async () => {
+          const file = fileInput.files && fileInput.files[0];
+          if (!file) return;
+          setStatus("");
+          photo.hidden = true;
+          photo.style.display = "none";
+          if (currentImageUrl) URL.revokeObjectURL(currentImageUrl);
+
+          if (file.type.startsWith("image/")) {
+            currentImageUrl = URL.createObjectURL(file);
+            photo.src = currentImageUrl;
+            photo.hidden = false;
+            photo.style.display = "block";
+            if (!window.Tesseract) {
+              setStatus("The OCR tool could not load. Check your connection, then try again.", true);
+              return;
+            }
+            setStatus("Reading text from your photo…");
+            try {
+              const result = await Tesseract.recognize(file, "eng", {
+                logger: (progress) => {
+                  if (progress.status === "recognizing text") {
+                    setStatus(`Reading text from your photo… ${Math.round(progress.progress * 100)}%`);
+                  }
+                },
+              });
+              notes.value = result.data.text.trim();
+              setStatus(notes.value ? `Text ready from ${file.name}. Select a line or ask a question.` : "No text was found. Try a clearer photo.");
+            } catch {
+              setStatus("Could not read this photo. Try a clearer image or paste its text below.", true);
+            }
+            return;
+          }
+
+          if (file.type === "text/plain" || /\.(txt|md|csv|json)$/i.test(file.name)) {
+            try {
+              notes.value = await file.text();
+              setStatus(`Ready to study ${file.name}.`);
+            } catch {
+              setStatus("Could not open this file.", true);
+            }
+            return;
+          }
+
+          setStatus("Use a text file (.txt, .md, .csv, .json) or an image file. Other document formats are not supported yet.", true);
+        });
+
+        function selectedText() {
+          const start = notes.selectionStart;
+          const end = notes.selectionEnd;
+          if (start !== end) return notes.value.slice(start, end).trim();
+          const lineStart = notes.value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
+          const lineEnd = notes.value.indexOf("\n", start);
+          return notes.value.slice(lineStart, lineEnd < 0 ? notes.value.length : lineEnd).trim();
+        }
+
+        selectedButton.addEventListener("click", () => {
+          const text = selectedText();
+          answer.textContent = text
+            ? `In simple terms: this line says “${text}”. Read it in the context of the notes around it, and try putting the idea in your own words.`
+            : "Upload a file or type some notes first, then select a line to explore.";
+          answer.classList.remove("empty");
+        });
+
+        askButton.addEventListener("click", () => {
+          const prompt = question.value.trim();
+          const source = notes.value.trim();
+          if (!prompt) {
+            answer.textContent = "Type a question about your notes to get started.";
+            answer.classList.remove("empty");
+            question.focus();
+            return;
+          }
+          if (!source) {
+            answer.textContent = "Add notes or upload a file first, so I can point you to the relevant part.";
+            answer.classList.remove("empty");
+            return;
+          }
+
+          const terms = prompt.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
+          const sentences = source.split(/(?<=[.!?])\s+|\n+/).map((text) => text.trim()).filter(Boolean);
+          const ranked = sentences
+            .map((text, index) => ({
+              text,
+              index,
+              score: terms.reduce((total, term) => total + (text.toLowerCase().includes(term) ? 1 : 0), 0),
+            }))
+            .filter((item) => item.score > 0)
+            .sort((a, b) => b.score - a.score || a.index - b.index)
+            .slice(0, 2);
+
+          answer.textContent = ranked.length
+            ? `From your notes:\n${ranked.map((item) => `• ${item.text}`).join("\n")}\n\nTry explaining this idea in your own words. If you share a more specific question, I can help you find the relevant line.`
+            : "I couldn't find a matching line in your notes. Try using a word or phrase that appears in the material.";
+          answer.classList.remove("empty");
+        });
+
+        question.addEventListener("keydown", (event) => {
+          if (event.key === "Enter") askButton.click();
+        });
+      });
+    </script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark" aria-hidden="true">V</span> VAANI</div>
+        <span class="free-pill">Free study space</span>
+      </header>
+
+      <section class="intro" aria-labelledby="page-title">
+        <p class="eyebrow">Learn at your own pace</p>
+        <h1 id="page-title">Your notes, made easier to understand.</h1>
+        <p>Bring your study material, pick a line, and explore the ideas one question at a time.</p>
+      </section>
+
+      <section class="workspace" aria-label="Study workspace">
+        <article class="card">
+          <div class="card-head"><h2>Study material</h2><span aria-hidden="true">📖</span></div>
+          <div class="card-body">
+            <div class="upload">
+              <span class="upload-icon" aria-hidden="true">↑</span>
+              <div class="upload-copy">
+                <strong>Upload notes or a photo</strong>
+                <span>Text files and photos · Photo text is read in your browser</span>
+              </div>
+              <label class="button secondary" for="file-input">Choose file</label>
+              <input id="file-input" type="file" accept=".txt,.md,.csv,.json,image/*" hidden>
+            </div>
+            <p id="upload-status" class="status" role="status" aria-live="polite"></p>
+            <img id="photo-preview" class="photo-preview" alt="Preview of the uploaded study photo" hidden>
+            <label class="text-label" for="notes"><span>Your reading space</span><span>Select any line</span></label>
+            <textarea id="notes" placeholder="Your extracted text will appear here. You can also paste or type your notes…" spellcheck="true"></textarea>
+            <div class="select-row">
+              <p class="hint">Highlight a line, or place your cursor on it, then ask for help.</p>
+              <button id="explain-selection" class="button" type="button">Explain this line</button>
+            </div>
+          </div>
+        </article>
+
+        <div class="right-column">
+          <article class="card">
+            <div class="card-head"><h2>Ask about your notes</h2><span aria-hidden="true">✦</span></div>
+            <div class="card-body">
+              <label class="question-label" for="question">What would you like to understand?</label>
+              <div class="question-row">
+                <input id="question" type="text" placeholder="Ask a question…" autocomplete="off">
+                <button id="ask-question" class="button" type="button">Ask</button>
+              </div>
+              <div id="answer" class="answer empty" role="status" aria-live="polite">Your study help will appear here. Answers are matched to the text you provide.</div>
+              <p class="note">This free demo works in your browser and does not send your notes to a server. It finds related lines; it is not a generative AI tutor.</p>
+            </div>
+          </article>
+          <article class="card">
+            <div class="card-head"><h2>A small study tip</h2><span aria-hidden="true">🌱</span></div>
+            <div class="card-body">
+              <p class="note" style="margin:0;font-size:13px">After reading a line, close your notes and explain the idea in your own words. Then reopen them to check what you remembered.</p>
+            </div>
+          </article>
+        </div>
+      </section>
+      <footer class="footer">Your study material stays on this device. OCR for photos needs an internet connection to load its free open-source tool.</footer>
+    </main>
+  </body>
+</html>
