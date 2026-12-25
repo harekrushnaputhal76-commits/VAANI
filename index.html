@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VAANI — Indian English AI Reader</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">V</span>
+        <div class="brand-text">
+          <span class="brand-name">VAANI</span>
+          <span class="brand-sub">Indian English Reader &amp; AI Tutor</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="theme-switcher" role="group" aria-label="Color theme">
+          <button class="theme-btn active" data-theme="light" type="button" title="Crisp White">Light</button>
+          <button class="theme-btn" data-theme="sepia" type="button" title="Warm Paper">Sepia</button>
+          <button class="theme-btn" data-theme="dark" type="button" title="Dark Slate">Dark</button>
+          <button class="theme-btn" data-theme="black" type="button" title="Pure Black">Black</button>
+        </div>
+        <button id="btnNewDoc" class="btn btn-ghost" type="button" hidden>
+          + New Document
+        </button>
+        <button id="btnApiKey" class="btn btn-outline" type="button">
+          <span id="apiKeyDot" class="status-dot" aria-hidden="true"></span>
+          Gemini API Key
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Upload / Source Composer View -->
+      <section id="sourceView" class="source-view" aria-label="Document Input">
+        <div class="source-card">
+          <h1 class="source-title">Listen to any PDF, Photo, or Page in Indian English.</h1>
+          <p class="source-subtitle">
+            Control voice speed, click any line to jump, and pause anytime to get an instant AI breakdown of that line.
+          </p>
+
+          <div class="source-tabs" role="tablist" aria-label="Input source">
+            <button class="tab-btn active" role="tab" aria-selected="true" data-tab="file" type="button">
+              PDF / Photo
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="text" type="button">
+              Paste Text
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="url" type="button">
+              Web Page URL
+            </button>
+          </div>
+
+          <!-- File Dropzone Panel -->
+          <div id="panelFile" class="tab-panel active" role="tabpanel">
+            <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload PDF or Image">
+              <input id="fileInput" type="file" accept=".pdf,image/png,image/jpeg,image/webp,image/bmp" hidden />
+              <div class="dropzone-icon" aria-hidden="true">↑</div>
+              <p class="dropzone-primary">Drop a <strong>PDF</strong> or <strong>Photo</strong> here, or click to browse</p>
+              <p class="dropzone-secondary">Supports digital/scanned PDFs, PNG, JPG, WEBP</p>
+            </div>
+          </div>
+
+          <!-- Paste Text Panel -->
+          <div id="panelText" class="tab-panel" role="tabpanel" hidden>
+            <textarea
+              id="pasteInput"
+              class="text-input"
+              rows="7"
+              placeholder="Paste or type any English article, notes, or book excerpt here..."
+            ></textarea>
+            <div class="panel-footer">
+              <button id="btnReadText" class="btn btn-primary" type="button">Start Reading</button>
+            </div>
+          </div>
+
+          <!-- Web URL Panel -->
+          <div id="panelUrl" class="tab-panel" role="tabpanel" hidden>
+            <div class="url-row">
+              <input
+                id="urlInput"
+                class="url-input"
+                type="url"
+                placeholder="https://example.com/article"
+              />
+              <button id="btnFetchUrl" class="btn btn-primary" type="button">Fetch &amp; Read</button>
+            </div>
+            <p class="hint-text">Extracts the main readable text from any public web page.</p>
+          </div>
+
+          <div id="sourceStatus" class="status-banner" role="status" hidden></div>
+
+          <div class="sample-row">
+            <span class="hint-text">Want to try it right now?</span>
+            <button id="btnLoadSample" class="btn btn-ghost btn-sm" type="button">
+              Load Sample Article
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Reader + AI Split View -->
+      <section id="readerView" class="reader-view" hidden aria-label="Document Reader">
+        <div class="reader-column">
+          <div class="doc-header">
+            <div>
+              <span id="docBadge" class="doc-badge">PDF</span>
+              <h2 id="docTitle" class="doc-title">Document Title</h2>
+            </div>
+            <div class="doc-meta">
+              <span id="docLineCount">0 lines</span>
+              <span class="meta-sep">·</span>
+              <span class="hint-text">Click any line to play from there</span>
+            </div>
+          </div>
+
+          <div id="linesContainer" class="lines-container" role="list">
+            <!-- Lines injected dynamically -->
+          </div>
+        </div>
+
+        <!-- AI Explanation Drawer -->
+        <aside id="aiPanel" class="ai-panel" aria-label="AI Line Details">
+          <div class="ai-header">
+            <div>
+              <h3 class="ai-title">AI Line Details</h3>
+              <p class="ai-subtitle">Explains the line when you pause</p>
+            </div>
+            <label class="toggle-label" title="Automatically explain the current line whenever you pause">
+              <input id="autoExplainToggle" type="checkbox" checked />
+              <span>Auto on pause</span>
+            </label>
+          </div>
+
+          <div id="aiQuoteBox" class="ai-quote" hidden>
+            <span class="ai-quote-label">Paused Line</span>
+            <p id="aiQuoteText" class="ai-quote-text"></p>
+          </div>
+
+          <div id="aiBody" class="ai-body">
+            <div class="ai-empty">
+              <p>Press <strong>Pause</strong> while listening—or click <strong>Explain</strong> on any line—to get a clear breakdown from Gemini AI.</p>
+            </div>
+          </div>
+
+          <form id="aiFollowupForm" class="ai-followup" hidden>
+            <input
+              id="aiFollowupInput"
+              class="ai-followup-input"
+              type="text"
+              placeholder="Ask a follow-up about this line..."
+              autocomplete="off"
+            />
+            <button class="btn btn-primary btn-sm" type="submit">Ask</button>
+          </form>
+        </aside>
+      </section>
+    </main>
+
+    <!-- Persistent Bottom Audio Player Bar -->
+    <footer id="playerBar" class="player-bar" hidden aria-label="Audio Player Controls">
+      <div class="player-progress-wrap" id="progressTrack" title="Click to jump">
+        <div class="player-progress-fill" id="progressFill"></div>
+      </div>
+
+      <div class="player-inner">
+        <!-- Left: Voice & Line Counter -->
+        <div class="player-left">
+          <label class="sr-only" for="voiceSelect">Indian English Voice</label>
+          <select id="voiceSelect" class="voice-select" title="Select Indian English Voice">
+            <option value="en-IN-NeerjaNeural">Neerja (IN Female)</option>
+            <option value="en-IN-PrabhatNeural">Prabhat (IN Male)</option>
+            <option value="en-IN-NeerjaExpressiveNeural">Neerja Expressive</option>
+          </select>
+          <span id="lineCounter" class="line-counter">Line 0 / 0</span>
+        </div>
+
+        <!-- Center: Transport Controls -->
+        <div class="player-center">
+          <button id="btnPrev" class="icon-btn" type="button" title="Previous line (↑)" aria-label="Previous line">
+            ⏮
+          </button>
+          <button id="btnPlayPause" class="play-btn" type="button" title="Play / Pause (Space)" aria-label="Play">
+            <span id="playPauseIcon">▶</span>
+          </button>
+          <button id="btnNext" class="icon-btn" type="button" title="Next line (↓)" aria-label="Next line">
+            ⏭
+          </button>
+        </div>
+
+        <!-- Right: Speed Control & Explain -->
+        <div class="player-right">
+          <div class="speed-control">
+            <div class="speed-presets" role="group" aria-label="Speed presets">
+              <button class="speed-pill" data-speed="0.75" type="button">0.75x</button>
+              <button class="speed-pill active" data-speed="1" type="button">1x</button>
+              <button class="speed-pill" data-speed="1.25" type="button">1.25x</button>
+              <button class="speed-pill" data-speed="1.5" type="button">1.5x</button>
+              <button class="speed-pill" data-speed="2" type="button">2x</button>
+            </div>
+            <div class="speed-slider-wrap">
+              <input
+                id="speedSlider"
+                class="speed-slider"
+                type="range"
+                min="0.5"
+                max="2.5"
+                step="0.05"
+                value="1"
+                aria-label="Voice speed"
+              />
+              <span id="speedReadout" class="speed-readout">1.00x</span>
+            </div>
+          </div>
+
+          <button id="btnExplainNow" class="btn btn-outline btn-sm" type="button" title="Explain current line (E)">
+            Explain Line
+          </button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Gemini API Key Dialog -->
+  <dialog id="apiKeyDialog" class="modal-dialog">
+    <form method="dialog" class="modal-card" id="apiKeyForm">
+      <div class="modal-header">
+        <h3>Gemini Free API Key</h3>
+        <button id="btnCloseModal" class="icon-btn" type="button" aria-label="Close">✕</button>
+      </div>
+      <p class="modal-desc">
+        Used to explain paused lines and read scanned photos/PDFs. Stored locally in your browser.
+        Get a free key from Google AI Studio.
+      </p>
+      <label class="field-label" for="apiKeyInput">API Key</label>
+      <input
+        id="apiKeyInput"
+        class="url-input"
+        type="password"
+        placeholder="AIzaSy..."
+        autocomplete="off"
+      />
+      <div class="modal-actions">
+        <button id="btnClearKey" class="btn btn-ghost btn-sm" type="button">Clear</button>
+        <button id="btnSaveKey" class="btn btn-primary btn-sm" type="submit">Save Key</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
