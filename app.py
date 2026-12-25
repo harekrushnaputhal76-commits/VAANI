@@ -88,7 +88,8 @@ INDIAN_VOICES = [
     },
 ]
 
-GEMINI_MODEL = "gemini-2.5-flash"
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/free")
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 
 def split_into_lines(text: str, page: Optional[int] = None) -> List[dict]:
@@ -148,34 +149,45 @@ def _extract_text_with_local_ocr(image_bytes: bytes) -> Optional[str]:
     return None
 
 
-async def _extract_text_with_gemini_vision(image_bytes: bytes, mime_type: str, api_key: str) -> str:
-    """Use Gemini Vision (free tier) to accurately transcribe text from a photo or scanned page."""
+async def _extract_text_with_vision(image_bytes: bytes, mime_type: str, api_key: str) -> str:
+    """Use OpenRouter Vision to accurately transcribe text from a photo or scanned page."""
     b64 = base64.b64encode(image_bytes).decode("utf-8")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={api_key}"
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": "http://localhost:8000",
+        "X-Title": "VAANI Indian English AI Reader",
+    }
     payload = {
-        "contents": [
+        "model": OPENROUTER_MODEL,
+        "messages": [
             {
-                "parts": [
+                "role": "user",
+                "content": [
                     {
+                        "type": "text",
                         "text": (
                             "Extract all readable English text from this image cleanly, preserving "
                             "reading order and paragraphs. Do not add commentary or markdown fences."
-                        )
+                        ),
                     },
-                    {"inline_data": {"mime_type": mime_type, "data": b64}},
-                ]
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{mime_type};base64,{b64}"},
+                    },
+                ],
             }
-        ]
+        ],
     }
     async with httpx.AsyncClient(timeout=45.0) as client:
-        resp = await client.post(url, json=payload)
+        resp = await client.post(OPENROUTER_URL, headers=headers, json=payload)
         if resp.status_code != 200:
             detail = resp.text[:300]
-            raise HTTPException(status_code=resp.status_code, detail=f"Gemini Vision OCR error: {detail}")
+            raise HTTPException(status_code=resp.status_code, detail=f"OpenRouter Vision OCR error: {detail}")
         data = resp.json()
         try:
-            return data["candidates"][0]["content"]["parts"][0]["text"].strip()
-        except (KeyError, IndexError):
+            return data["choices"][0]["message"]["content"].strip()
+        except (KeyError, IndexError, TypeError):
             return ""
 
 
@@ -208,7 +220,7 @@ async def get_voices():
 
 @app.get("/api/config")
 async def get_config():
-    return {"has_server_key": bool(os.getenv("GEMINI_API_KEY", "").strip())}
+    return {"has_server_key": bool(os.getenv("OPENROUTER_API_KEY", "").strip())}
 
 
 @app.post("/api/extract/text")
@@ -232,7 +244,7 @@ async def extract_pdf(file: UploadFile = File(...), api_key: str = Form(default=
 
     all_lines: List[dict] = []
     ocr_pages = 0
-    resolved_key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
+    resolved_key = (api_key or os.getenv("OPENROUTER_API_KEY", "")).strip()
 
     for idx, page in enumerate(reader.pages, start=1):
         page_text = page.extract_text() or ""
@@ -244,7 +256,7 @@ async def extract_pdf(file: UploadFile = File(...), api_key: str = Form(default=
                 ocr_text = _extract_text_with_local_ocr(img_file.data)
                 if not ocr_text and resolved_key:
                     try:
-                        ocr_text = await _extract_text_with_gemini_vision(img_file.data, "image/png", resolved_key)
+                        ocr_text = await _extract_text_with_vision(img_file.data, "image/png", resolved_key)
                     except Exception:
                         ocr_text = None
                 if ocr_text:
@@ -256,7 +268,7 @@ async def extract_pdf(file: UploadFile = File(...), api_key: str = Form(default=
             status_code=422,
             detail=(
                 "No selectable text was found in this PDF. If it is a scanned PDF, "
-                "add your Gemini free API key in Settings so it can OCR scanned pages."
+                "add your OpenRouter API key in Settings so it can OCR scanned pages."
             ),
         )
 
@@ -287,19 +299,19 @@ async def extract_image(file: UploadFile = File(...), api_key: str = Form(defaul
     extracted = _extract_text_with_local_ocr(raw_bytes)
     ocr_engine = "local"
 
-    # 2. Fall back to Gemini Vision if local OCR isn't installed or returned empty
+    # 2. Fall back to OpenRouter Vision if local OCR isn't installed or returned empty
     if not extracted:
-        resolved_key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
+        resolved_key = (api_key or os.getenv("OPENROUTER_API_KEY", "")).strip()
         if not resolved_key:
             raise HTTPException(
                 status_code=422,
                 detail=(
                     "Local OCR engine is not available for this image. "
-                    "Please enter your free Gemini API key in Settings to extract text from photos."
+                    "Please enter your OpenRouter API key in Settings to extract text from photos."
                 ),
             )
-        extracted = await _extract_text_with_gemini_vision(raw_bytes, mime_type, resolved_key)
-        ocr_engine = "gemini-vision"
+        extracted = await _extract_text_with_vision(raw_bytes, mime_type, resolved_key)
+        ocr_engine = "openrouter-vision"
 
     lines = split_into_lines(extracted or "")
     if not lines:
@@ -388,11 +400,11 @@ async def explain_line(req: ExplainRequest):
     if not line:
         raise HTTPException(status_code=400, detail="No line provided to explain.")
 
-    api_key = (req.api_key or os.getenv("GEMINI_API_KEY", "")).strip()
+    api_key = (req.api_key or os.getenv("OPENROUTER_API_KEY", "")).strip()
     if not api_key:
         raise HTTPException(
             status_code=401,
-            detail="Gemini API key is missing. Click 'API Key' in the top bar to add your free Gemini key.",
+            detail="OpenRouter API key is missing. Click 'OpenRouter API Key' in the top bar to add your key.",
         )
 
     context_parts = []
@@ -420,14 +432,21 @@ async def explain_line(req: ExplainRequest):
             f"3. **Why It Matters**: How this line connects to the surrounding context (1 sentence)."
         )
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={api_key}"
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": "http://localhost:8000",
+        "X-Title": "VAANI Indian English AI Reader",
+    }
     payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 450},
+        "model": OPENROUTER_MODEL,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.3,
+        "max_tokens": 450,
     }
 
     async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.post(url, json=payload)
+        resp = await client.post(OPENROUTER_URL, headers=headers, json=payload)
 
     if resp.status_code != 200:
         err_msg = resp.text[:300]
@@ -436,22 +455,17 @@ async def explain_line(req: ExplainRequest):
             err_msg = err_json.get("error", {}).get("message", err_msg)
         except Exception:
             pass
-        raise HTTPException(status_code=resp.status_code, detail=f"Gemini API error: {err_msg}")
+        raise HTTPException(status_code=resp.status_code, detail=f"OpenRouter API error: {err_msg}")
 
     data = resp.json()
     try:
-        explanation = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-    except (KeyError, IndexError):
-        raise HTTPException(status_code=502, detail="Unexpected response format from Gemini API.")
+        explanation = data["choices"][0]["message"]["content"].strip()
+    except (KeyError, IndexError, TypeError):
+        raise HTTPException(status_code=502, detail="Unexpected response format from OpenRouter API.")
 
     return {"explanation": explanation, "line": line}
 
 
-# Serve frontend static files
+# Serve frontend static files at root (works identically for web and Capacitor webDir="static")
 os.makedirs("static", exist_ok=True)
-app.mount("/static", StaticFiles(directory="static"), name="static")
-
-
-@app.get("/")
-async def serve_index():
-    return FileResponse("static/index.html")
+app.mount("/", StaticFiles(directory="static", html=True), name="static")

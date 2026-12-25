@@ -10,7 +10,8 @@ This combination of natural Indian-accented English narration and instant line-b
     isPlaying: false,
     speed: 1.0,
     voice: "en-IN-NeerjaNeural",
-    apiKey: localStorage.getItem("vaani_gemini_key") || "",
+    apiKey: localStorage.getItem("vaani_openrouter_key") || "",
+    apiBase: (localStorage.getItem("vaani_api_base") || "").replace(/\/+$/, ""),
     audioCache: new Map(), // key: `${voice}::${index}` -> objectURL
     activeAudioKey: null,
     explainCache: new Map(), // key: index -> explanation string
@@ -72,14 +73,19 @@ This combination of natural Indian-accented English narration and instant line-b
   const apiKeyDialog = document.getElementById("apiKeyDialog");
   const apiKeyForm = document.getElementById("apiKeyForm");
   const apiKeyInput = document.getElementById("apiKeyInput");
+  const apiBaseInput = document.getElementById("apiBaseInput");
   const btnCloseModal = document.getElementById("btnCloseModal");
   const btnClearKey = document.getElementById("btnClearKey");
+
+  function apiUrl(path) {
+    return `${state.apiBase}${path}`;
+  }
 
   function updateApiKeyIndicator(hasServerKey = false) {
     apiKeyDot.classList.toggle("connected", Boolean(state.apiKey) || hasServerKey);
   }
 
-  fetch("/api/config")
+  fetch(apiUrl("/api/config"))
     .then((r) => (r.ok ? r.json() : {}))
     .then((cfg) => updateApiKeyIndicator(Boolean(cfg.has_server_key)))
     .catch(() => updateApiKeyIndicator(false));
@@ -154,7 +160,7 @@ This combination of natural Indian-accented English narration and instant line-b
     formData.append("api_key", state.apiKey);
 
     try {
-      const res = await fetch(endpoint, { method: "POST", body: formData });
+      const res = await fetch(apiUrl(endpoint), { method: "POST", body: formData });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Extraction failed");
       loadDocument(data);
@@ -169,7 +175,7 @@ This combination of natural Indian-accented English narration and instant line-b
     clearStatus();
     showStatus("Preparing document...");
     try {
-      const res = await fetch("/api/extract/text", {
+      const res = await fetch(apiUrl("/api/extract/text"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text, title: "Pasted Text" }),
@@ -188,7 +194,7 @@ This combination of natural Indian-accented English narration and instant line-b
     clearStatus();
     showStatus("Fetching page content...");
     try {
-      const res = await fetch("/api/extract/url", {
+      const res = await fetch(apiUrl("/api/extract/url"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url }),
@@ -205,7 +211,7 @@ This combination of natural Indian-accented English narration and instant line-b
     pasteInput.value = SAMPLE_TEXT;
     clearStatus();
     try {
-      const res = await fetch("/api/extract/text", {
+      const res = await fetch(apiUrl("/api/extract/text"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -319,7 +325,7 @@ This combination of natural Indian-accented English narration and instant line-b
     const key = `${state.voice}::${index}`;
     if (state.audioCache.has(key)) return state.audioCache.get(key);
 
-    const res = await fetch("/api/tts", {
+    const res = await fetch(apiUrl("/api/tts"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -505,10 +511,10 @@ This combination of natural Indian-accented English narration and instant line-b
       return;
     }
 
-    aiBody.innerHTML = `<p class="ai-loading">Analyzing line with Gemini AI...</p>`;
+    aiBody.innerHTML = `<p class="ai-loading">Analyzing line with OpenRouter AI...</p>`;
 
     try {
-      const res = await fetch("/api/ai/explain", {
+      const res = await fetch(apiUrl("/api/ai/explain"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -566,9 +572,10 @@ This combination of natural Indian-accented English narration and instant line-b
     }
   });
 
-  // API Key Modal
+  // API Key & Backend URL Modal
   btnApiKey.addEventListener("click", () => {
     apiKeyInput.value = state.apiKey;
+    apiBaseInput.value = state.apiBase;
     apiKeyDialog.showModal();
   });
 
@@ -580,8 +587,11 @@ This combination of natural Indian-accented English narration and instant line-b
 
   btnClearKey.addEventListener("click", () => {
     state.apiKey = "";
-    localStorage.removeItem("vaani_gemini_key");
+    state.apiBase = "";
+    localStorage.removeItem("vaani_openrouter_key");
+    localStorage.removeItem("vaani_api_base");
     apiKeyInput.value = "";
+    apiBaseInput.value = "";
     updateApiKeyIndicator();
     apiKeyDialog.close();
   });
@@ -589,10 +599,16 @@ This combination of natural Indian-accented English narration and instant line-b
   apiKeyForm.addEventListener("submit", (e) => {
     e.preventDefault();
     state.apiKey = apiKeyInput.value.trim();
+    state.apiBase = apiBaseInput.value.trim().replace(/\/+$/, "");
     if (state.apiKey) {
-      localStorage.setItem("vaani_gemini_key", state.apiKey);
+      localStorage.setItem("vaani_openrouter_key", state.apiKey);
     } else {
-      localStorage.removeItem("vaani_gemini_key");
+      localStorage.removeItem("vaani_openrouter_key");
+    }
+    if (state.apiBase) {
+      localStorage.setItem("vaani_api_base", state.apiBase);
+    } else {
+      localStorage.removeItem("vaani_api_base");
     }
     updateApiKeyIndicator();
     apiKeyDialog.close();

@@ -10,6 +10,12 @@ __pycache__/
 venv/
 env/
 
+# Node / Capacitor
+node_modules/
+android/.gradle/
+android/app/build/
+android/build/
+
 # OS / Editor
 .DS_Store
 Thumbs.db

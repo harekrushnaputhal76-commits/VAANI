@@ -107,8 +107,8 @@ body {
   position: sticky;
   top: 0;
   z-index: 30;
-  height: 60px;
-  padding: 0 24px;
+  min-height: 60px;
+  padding: env(safe-area-inset-top, 0px) 24px 0;
   background: var(--bg);
   border-bottom: 1px solid var(--border);
   display: flex;
@@ -689,6 +689,7 @@ body {
   z-index: 40;
   background: var(--bg);
   border-top: 1px solid var(--border-strong);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .player-progress-wrap {
@@ -857,15 +858,23 @@ body {
   gap: 8px;
 }
 
-/* Responsive */
+/* Responsive — Tablet & Phone Screens */
+@media (hover: none) {
+  .line-explain-btn {
+    opacity: 1;
+  }
+}
+
 @media (max-width: 960px) {
   .reader-view {
     grid-template-columns: 1fr;
+    padding-bottom: 110px;
   }
 
   .ai-panel {
     position: static;
     height: auto;
+    min-height: 220px;
     border-left: none;
     border-top: 1px solid var(--border);
   }
@@ -876,18 +885,99 @@ body {
 }
 
 @media (max-width: 640px) {
-  .reader-column {
+  .topbar {
+    flex-wrap: wrap;
+    height: auto;
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 10px;
+    gap: 10px;
+  }
+
+  .brand-sub {
+    display: none;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .theme-btn {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+
+  .source-view {
+    padding: 18px 12px;
+  }
+
+  .source-card {
     padding: 20px 16px;
   }
 
+  .source-title {
+    font-size: 20px;
+  }
+
+  .dropzone {
+    padding: 30px 16px;
+  }
+
+  .url-row {
+    flex-direction: column;
+  }
+
+  .sample-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .reader-view {
+    padding-bottom: 156px;
+  }
+
+  .reader-column {
+    padding: 16px 12px;
+  }
+
+  .line-item {
+    grid-template-columns: 26px 1fr auto;
+    gap: 8px;
+    padding: 10px 8px;
+  }
+
+  .line-text {
+    font-size: 15.5px;
+    line-height: 1.6;
+  }
+
+  .line-explain-btn {
+    opacity: 1;
+    padding: 5px 8px;
+  }
+
   .player-inner {
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
     padding: 10px 14px;
   }
 
   .player-left,
+  .player-center,
   .player-right {
     width: 100%;
     justify-content: space-between;
+  }
+
+  .player-center {
+    justify-content: center;
+    gap: 20px;
+  }
+
+  .speed-slider {
+    width: 110px;
   }
 }

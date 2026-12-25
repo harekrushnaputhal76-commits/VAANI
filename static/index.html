@@ -2,9 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0a0a" />
   <title>VAANI — Indian English AI Reader</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -30,7 +33,7 @@
         </button>
         <button id="btnApiKey" class="btn btn-outline" type="button">
           <span id="apiKeyDot" class="status-dot" aria-hidden="true"></span>
-          Gemini API Key
+          OpenRouter API Key
         </button>
       </div>
     </header>
@@ -145,7 +148,7 @@
 
           <div id="aiBody" class="ai-body">
             <div class="ai-empty">
-              <p>Press <strong>Pause</strong> while listening—or click <strong>Explain</strong> on any line—to get a clear breakdown from Gemini AI.</p>
+              <p>Press <strong>Pause</strong> while listening—or click <strong>Explain</strong> on any line—to get a clear breakdown from OpenRouter AI.</p>
             </div>
           </div>
 
@@ -227,32 +230,42 @@
     </footer>
   </div>
 
-  <!-- Gemini API Key Dialog -->
+  <!-- Settings / OpenRouter API Key Dialog -->
   <dialog id="apiKeyDialog" class="modal-dialog">
     <form method="dialog" class="modal-card" id="apiKeyForm">
       <div class="modal-header">
-        <h3>Gemini Free API Key</h3>
+        <h3>Settings &amp; API Key</h3>
         <button id="btnCloseModal" class="icon-btn" type="button" aria-label="Close">✕</button>
       </div>
       <p class="modal-desc">
-        Used to explain paused lines and read scanned photos/PDFs. Stored locally in your browser.
-        Get a free key from Google AI Studio.
+        Used to explain paused lines and read scanned photos/PDFs. Stored locally on your device.
+        Get a free key from openrouter.ai/keys.
       </p>
-      <label class="field-label" for="apiKeyInput">API Key</label>
+      <label class="field-label" for="apiKeyInput">OpenRouter API Key</label>
       <input
         id="apiKeyInput"
         class="url-input"
         type="password"
-        placeholder="AIzaSy..."
+        placeholder="sk-or-v1-..."
+        autocomplete="off"
+      />
+      <label class="field-label" for="apiBaseInput" style="margin-top: 12px;">
+        Backend Server URL (for Android APK / Remote)
+      </label>
+      <input
+        id="apiBaseInput"
+        class="url-input"
+        type="url"
+        placeholder="Leave blank on localhost, or http://192.168.x.x:8000"
         autocomplete="off"
       />
       <div class="modal-actions">
         <button id="btnClearKey" class="btn btn-ghost btn-sm" type="button">Clear</button>
-        <button id="btnSaveKey" class="btn btn-primary btn-sm" type="submit">Save Key</button>
+        <button id="btnSaveKey" class="btn btn-primary btn-sm" type="submit">Save</button>
       </div>
     </form>
   </dialog>
 
-  <script src="/static/app.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
