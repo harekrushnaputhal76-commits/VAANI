@@ -90,8 +90,7 @@ INDIAN_VOICES = [
     },
 ]
 
-OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/free")
-OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+# Optional: no API key required anywhere
 
 
 def split_into_lines(text: str, page: Optional[int] = None) -> List[dict]:
@@ -190,46 +189,24 @@ def _extract_text_with_local_ocr(image_bytes: bytes) -> Optional[str]:
     return None
 
 
-async def _extract_text_with_vision(image_bytes: bytes, mime_type: str, api_key: str) -> str:
-    """Use OpenRouter Vision to accurately transcribe text from a photo or scanned page."""
-    b64 = base64.b64encode(image_bytes).decode("utf-8")
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-        "HTTP-Referer": "http://localhost:8000",
-        "X-Title": "VAANI Indian English AI Reader",
-    }
-    payload = {
-        "model": OPENROUTER_MODEL,
-        "messages": [
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "text",
-                        "text": (
-                            "Extract all readable English text from this image cleanly, preserving "
-                            "reading order and paragraphs. Do not add commentary or markdown fences."
-                        ),
-                    },
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:{mime_type};base64,{b64}"},
-                    },
-                ],
-            }
-        ],
-    }
-    async with httpx.AsyncClient(timeout=45.0) as client:
-        resp = await client.post(OPENROUTER_URL, headers=headers, json=payload)
+async def _lookup_word_definition(client: httpx.AsyncClient, word: str) -> Optional[str]:
+    """Fetch a concise English definition from the free, no-key dictionaryapi.dev service."""
+    try:
+        resp = await client.get(f"https://api.dictionaryapi.dev/api/v2/entries/en/{word.lower()}", timeout=4.0)
         if resp.status_code != 200:
-            detail = resp.text[:300]
-            raise HTTPException(status_code=resp.status_code, detail=f"OpenRouter Vision OCR error: {detail}")
+            return None
         data = resp.json()
-        try:
-            return data["choices"][0]["message"]["content"].strip()
-        except (KeyError, IndexError, TypeError):
-            return ""
+        meanings = data[0].get("meanings", [])
+        if not meanings:
+            return None
+        pos = meanings[0].get("partOfSpeech", "")
+        defs = meanings[0].get("definitions", [])
+        if not defs:
+            return None
+        definition = defs[0].get("definition", "").strip()
+        return f"({pos}) {definition}" if pos else definition
+    except Exception:
+        return None
 
 
 class TextExtractRequest(BaseModel):
@@ -251,7 +228,6 @@ class ExplainRequest(BaseModel):
     prev_line: Optional[str] = ""
     next_line: Optional[str] = ""
     question: Optional[str] = ""
-    api_key: Optional[str] = ""
 
 
 @app.get("/api/voices")
@@ -261,7 +237,7 @@ async def get_voices():
 
 @app.get("/api/config")
 async def get_config():
-    return {"has_server_key": bool(os.getenv("OPENROUTER_API_KEY", "").strip())}
+    return {"api_key_required": False}
 
 
 @app.post("/api/extract/text")
@@ -273,7 +249,7 @@ async def extract_text(req: TextExtractRequest):
 
 
 @app.post("/api/extract/pdf")
-async def extract_pdf(file: UploadFile = File(...), api_key: str = Form(default="")):
+async def extract_pdf(file: UploadFile = File(...)):
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Please upload a valid .pdf file.")
 
@@ -285,21 +261,15 @@ async def extract_pdf(file: UploadFile = File(...), api_key: str = Form(default=
 
     all_lines: List[dict] = []
     ocr_pages = 0
-    resolved_key = (api_key or os.getenv("OPENROUTER_API_KEY", "")).strip()
 
     for idx, page in enumerate(reader.pages, start=1):
         page_text = page.extract_text() or ""
         if page_text.strip():
             all_lines.extend(split_into_lines(page_text, page=idx))
         else:
-            # Scanned PDF page: try extracting embedded images for OCR
+            # Scanned PDF page: extract embedded images with local OCR
             for img_file in getattr(page, "images", []):
                 ocr_text = _extract_text_with_local_ocr(img_file.data)
-                if not ocr_text and resolved_key:
-                    try:
-                        ocr_text = await _extract_text_with_vision(img_file.data, "image/png", resolved_key)
-                    except Exception:
-                        ocr_text = None
                 if ocr_text:
                     ocr_pages += 1
                     all_lines.extend(split_into_lines(ocr_text, page=idx))
@@ -307,10 +277,7 @@ async def extract_pdf(file: UploadFile = File(...), api_key: str = Form(default=
     if not all_lines:
         raise HTTPException(
             status_code=422,
-            detail=(
-                "No selectable text was found in this PDF. If it is a scanned PDF, "
-                "add your OpenRouter API key in Settings so it can OCR scanned pages."
-            ),
+            detail="No readable text was found in this PDF.",
         )
 
     return {
@@ -323,36 +290,20 @@ async def extract_pdf(file: UploadFile = File(...), api_key: str = Form(default=
 
 
 @app.post("/api/extract/image")
-async def extract_image(file: UploadFile = File(...), api_key: str = Form(default="")):
+async def extract_image(file: UploadFile = File(...)):
     raw_bytes = await file.read()
     if not raw_bytes:
         raise HTTPException(status_code=400, detail="Empty image file.")
 
-    # Validate & normalize image with Pillow
+    # Validate image with Pillow
     try:
         img = Image.open(io.BytesIO(raw_bytes))
-        img_format = (img.format or "PNG").lower()
-        mime_type = f"image/{'jpeg' if img_format == 'jpg' else img_format}"
+        _ = img.format
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Invalid image file: {exc}")
 
-    # 1. Try local Python OCR first
     extracted = _extract_text_with_local_ocr(raw_bytes)
     ocr_engine = "local"
-
-    # 2. Fall back to OpenRouter Vision if local OCR isn't installed or returned empty
-    if not extracted:
-        resolved_key = (api_key or os.getenv("OPENROUTER_API_KEY", "")).strip()
-        if not resolved_key:
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    "Local OCR engine is not available for this image. "
-                    "Please enter your OpenRouter API key in Settings to extract text from photos."
-                ),
-            )
-        extracted = await _extract_text_with_vision(raw_bytes, mime_type, resolved_key)
-        ocr_engine = "openrouter-vision"
 
     lines = split_into_lines(extracted or "")
     if not lines:
@@ -435,92 +386,59 @@ async def synthesize_tts(req: TTSRequest):
     return Response(content=audio_bytes, media_type="audio/mpeg")
 
 
-def _local_fallback_explanation(line: str, warning: str) -> dict:
-    """Provide a graceful non-blocking fallback when the OpenRouter API key is missing or fails."""
-    words = re.findall(r"[A-Za-z0-9'-]+", line)
-    long_words = sorted({w.strip(".,!?;:\"'()") for w in words if len(w) >= 8}, key=len, reverse=True)[:5]
-    terms_text = ", ".join(long_words) if long_words else "None"
-    explanation = (
-        f"**Paused Line**: {line}\n\n"
-        f"**Word Count**: {len(words)} words · **Notable Terms**: {terms_text}\n\n"
-        f"**Note**: {warning} Playback and speed controls continue normally."
-    )
-    return {"explanation": explanation, "line": line, "fallback": True}
-
-
 @app.post("/api/ai/explain")
 async def explain_line(req: ExplainRequest):
     line = (req.line or "").strip()
     if not line:
         raise HTTPException(status_code=400, detail="No line provided to explain.")
 
-    api_key = (req.api_key or os.getenv("OPENROUTER_API_KEY", "")).strip()
-    if not api_key:
-        return _local_fallback_explanation(
-            line,
-            "No OpenRouter API key is configured. Add one in 'OpenRouter API Key' for full AI explanations.",
-        )
+    words = re.findall(r"[A-Za-z'-]+", line)
+    word_count = len(words)
 
-    context_parts = []
+    async with httpx.AsyncClient() as client:
+        # If user asked about a specific word or question, look up matching words
+        if req.question and req.question.strip():
+            q_words = [w for w in re.findall(r"[A-Za-z]{3,}", req.question) if w.lower() not in {"what", "does", "mean", "this", "that", "explain", "about", "the", "line", "is", "are"}]
+            defs = []
+            for qw in q_words[:3]:
+                d = await _lookup_word_definition(client, qw)
+                if d:
+                    defs.append(f"**{qw}**: {d}")
+            if defs:
+                return {"explanation": "\n\n".join(defs), "line": line}
+            return {
+                "explanation": f"**Line Context**: {line}\n\n**Summary**: This line has {word_count} words. Try asking for the meaning of a specific word in the line.",
+                "line": line,
+            }
+
+        # Pick up to 3 notable words (longer words) and look up their definitions
+        candidates = []
+        seen = set()
+        for w in sorted(words, key=len, reverse=True):
+            lw = w.lower()
+            if len(lw) >= 6 and lw not in seen:
+                seen.add(lw)
+                candidates.append(w)
+            if len(candidates) == 3:
+                break
+
+        term_lines = []
+        for cw in candidates:
+            d = await _lookup_word_definition(client, cw)
+            if d:
+                term_lines.append(f"- **{cw}**: {d}")
+
+    terms_block = "\n".join(term_lines) if term_lines else "- No complex vocabulary detected; the phrasing is straightforward."
+    context_note = ""
     if req.prev_line:
-        context_parts.append(f"Previous line: {req.prev_line}")
-    context_parts.append(f"Paused line: {line}")
-    if req.next_line:
-        context_parts.append(f"Next line: {req.next_line}")
-    context_block = "\n".join(context_parts)
+        context_note = f"\n\n**Context**: Follows *\"{req.prev_line[:100]}{'...' if len(req.prev_line) > 100 else ''}\"*"
 
-    if req.question and req.question.strip():
-        prompt = (
-            f"You are a helpful reading tutor explaining a line from a document.\n\n"
-            f"{context_block}\n\n"
-            f"User's question about the paused line: {req.question.strip()}\n\n"
-            f"Answer clearly and concisely in plain English."
-        )
-    else:
-        prompt = (
-            f"You are a helpful reading tutor. The user paused while listening to this line:\n\n"
-            f"{context_block}\n\n"
-            f"Give a clear, concise breakdown of the paused line using these exact sections:\n"
-            f"1. **Meaning**: Explain what this line means in simple, everyday English (1-2 sentences).\n"
-            f"2. **Key Terms**: Briefly define any difficult words, idioms, or concepts in the line (or say 'None' if straightforward).\n"
-            f"3. **Why It Matters**: How this line connects to the surrounding context (1 sentence)."
-        )
-
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-        "HTTP-Referer": "http://localhost:8000",
-        "X-Title": "VAANI Indian English AI Reader",
-    }
-    payload = {
-        "model": OPENROUTER_MODEL,
-        "messages": [{"role": "user", "content": prompt}],
-        "temperature": 0.3,
-        "max_tokens": 450,
-    }
-
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post(OPENROUTER_URL, headers=headers, json=payload)
-    except Exception as exc:
-        return _local_fallback_explanation(line, f"Could not reach OpenRouter ({exc}).")
-
-    if resp.status_code != 200:
-        err_msg = resp.text[:200]
-        try:
-            err_json = resp.json()
-            err_msg = err_json.get("error", {}).get("message", err_msg)
-        except Exception:
-            pass
-        return _local_fallback_explanation(line, f"OpenRouter API key/request issue ({resp.status_code}: {err_msg}).")
-
-    data = resp.json()
-    try:
-        explanation = data["choices"][0]["message"]["content"].strip()
-    except (KeyError, IndexError, TypeError):
-        return _local_fallback_explanation(line, "Unexpected response from OpenRouter API.")
-
-    return {"explanation": explanation, "line": line, "fallback": False}
+    explanation = (
+        f"**Overview**: {word_count} words (~{max(1, round(word_count / 3))}s at normal speed).\n\n"
+        f"**Key Terms**:\n{terms_block}"
+        f"{context_note}"
+    )
+    return {"explanation": explanation, "line": line}
 
 
 # Serve frontend static files at root (works identically for web and Capacitor webDir="static")
