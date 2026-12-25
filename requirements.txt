@@ -6,3 +6,4 @@ beautifulsoup4
 pypdf
 edge-tts
 pillow
+rapidocr-onnxruntime; python_version < "3.14"
