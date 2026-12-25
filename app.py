@@ -3,6 +3,8 @@ import io
 import os
 import re
 import base64
+import subprocess
+import tempfile
 from collections import OrderedDict
 from typing import List, Optional
 
@@ -128,7 +130,7 @@ def split_into_lines(text: str, page: Optional[int] = None) -> List[dict]:
 
 
 def _extract_text_with_local_ocr(image_bytes: bytes) -> Optional[str]:
-    """Try local Python OCR libraries (RapidOCR or pytesseract) if available."""
+    """Try local OCR libraries (RapidOCR, pytesseract, or built-in Windows OCR) without any API key."""
     if _rapid_ocr is not None:
         try:
             result, _ = _rapid_ocr(image_bytes)
@@ -145,6 +147,45 @@ def _extract_text_with_local_ocr(image_bytes: bytes) -> Optional[str]:
                 return text.strip()
         except Exception:
             pass
+
+    # Built-in Windows 10/11 OCR (zero external dependencies, zero API key)
+    win_ocr_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "win_ocr.ps1")
+    if os.name == "nt" and os.path.exists(win_ocr_script):
+        tmp_path = None
+        try:
+            img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+            # Upscale small images slightly so OCR reads them more cleanly
+            if img.width < 800:
+                scale = max(2, 800 // max(1, img.width))
+                img = img.resize((img.width * scale, img.height * scale), Image.Resampling.LANCZOS)
+            with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+                tmp_path = tmp.name
+            img.save(tmp_path, format="PNG")
+            proc = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    win_ocr_script,
+                    tmp_path,
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=20,
+            )
+            if proc.returncode == 0 and proc.stdout and proc.stdout.strip():
+                return proc.stdout.strip()
+        except Exception:
+            pass
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
 
     return None
 
